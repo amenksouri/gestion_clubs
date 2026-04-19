@@ -728,12 +728,15 @@ require 'Config/config.php';
             <a href="index.php" class="logo">ClubSphere</a>
             <ul class="nav-links">
                 <li><a href="index.php">Accueil</a></li>
-                <li><a href="Admin/listeclubs.php">Clubs</a></li>
+                <li><a href="clubs/listeclubs.php">Clubs</a></li>
                 <li><a href="Avis/events.php">Événements</a></li>
             </ul>
             <div style="display: flex; gap: 1rem; align-items: center;">
                 <?php if (isset($_SESSION['user_id'])): ?>
-                    <a href="Etudiant/etudiant.php" class="btn btn-login">Mon Profil</a>
+                    <?php if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'etudiant'): ?>
+                        <a href="Etudiant/mes_clubs.php" class="btn btn-login" style="border-color: #38bdf8; color: #0284c7;">Mes Clubs</a>
+                    <?php endif; ?>
+                    <a href="profil/profil.php" class="btn btn-login">Mon Profil</a>
                     <a href="Auth/logout.php" class="btn btn-primary">Déconnexion</a>
                 <?php else: ?>
                     <a href="Auth/inscrire.php" class="btn btn-primary">S'inscrire</a>

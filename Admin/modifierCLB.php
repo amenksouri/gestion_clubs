@@ -149,7 +149,7 @@ if(isset($_POST['update'])){
 <nav class="navbar navbar-admin">
     <div class="container-fluid">
         <a href="Acceuil_Admin.php" class="logo"><i class="fa-solid fa-shapes"></i> ClubSphere Admin</a>
-        <a href="listeclubs.php" class="btn btn-outline-secondary btn-sm rounded-pill">Annuler</a>
+        <a href="listeclubs.php" class="btn btn-outline-secondary btn-sm rounded-pill">Reatour à la liste des clubs</a>
     </div>
 </nav>
 

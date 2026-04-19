@@ -282,7 +282,7 @@ require '../Config/config.php';
 
         <div class="d-none d-md-flex align-items-center">
             <a href="../index.php" class="nav-link">Accueil</a>
-            <a href="../Admin/listeclubs.php" class="nav-link">Clubs</a>
+            <a href="../clubs/listeclubs.php" class="nav-link">Clubs</a>
             <a href="events.php" class="nav-link">Événements</a>
             <a href="avis.php" class="nav-link active">Avis</a>
             <a href="../Etudiant/etudiant.php" class="nav-link btn-profile ms-3"><i class="fa-regular fa-user"></i> Mon Profil</a>

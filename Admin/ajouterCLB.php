@@ -2,7 +2,7 @@
 session_start();
 require '../Config/config.php';
 
-if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
+if (!isset($_SESSION['user_id'])) {
     header("Location: ../Auth/login.php");
     exit();
 }
@@ -11,7 +11,13 @@ $users = $pdo->query("SELECT id, nom FROM users WHERE role='admin' OR role='etud
 if(isset($_POST['save'])){
     $nom = $_POST['nom'];
     $desc = $_POST['description'];
-    $resp = $_POST['responsable_id'];
+    
+    // If admin, use the selected responsable_id. If student, they are the responsable.
+    if ($_SESSION['user_role'] === 'admin') {
+        $resp = $_POST['responsable_id'];
+    } else {
+        $resp = $_SESSION['user_id'];
+    }
 
     $stmt = $pdo->prepare("
         INSERT INTO clubs (nom, description, responsable_id)
@@ -20,7 +26,7 @@ if(isset($_POST['save'])){
 
     $stmt->execute([$nom, $desc, $resp]);
 
-    header("Location: listeclubs.php");
+    header("Location: ../clubs/listeclubs.php");
     exit();
 }
 ?>
@@ -132,7 +138,7 @@ if(isset($_POST['save'])){
 <nav class="navbar navbar-admin">
     <div class="container-fluid">
         <a href="Acceuil_Admin.php" class="logo"><i class="fa-solid fa-shapes"></i> ClubSphere Admin</a>
-        <a href="listeclubs.php" class="btn btn-outline-secondary btn-sm rounded-pill">Annuler</a>
+        <a href="../clubs/listeclubs.php" class="btn btn-outline-secondary btn-sm rounded-pill">Annuler</a>
     </div>
 </nav>
 
@@ -151,6 +157,7 @@ if(isset($_POST['save'])){
                 <textarea name="description" class="form-control" rows="4" placeholder="Décrivez les activités du club..." required></textarea>
             </div>
 
+            <?php if ($_SESSION['user_role'] === 'admin'): ?>
             <div class="mb-4">
                 <label class="form-label">Responsable du Club</label>
                 <select name="responsable_id" class="form-select" required>
@@ -162,6 +169,7 @@ if(isset($_POST['save'])){
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php endif; ?>
 
             <button type="submit" name="save" class="btn-submit">
                 <i class="fa-solid fa-plus-circle me-2"></i> Créer le Club

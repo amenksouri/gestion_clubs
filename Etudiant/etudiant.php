@@ -514,10 +514,11 @@ require '../Config/config.php'; ?>
         <a href="index.php" class="logo"><i class="fa-solid fa-shapes"></i> ClubSphere</a>
 
         <div class="d-none d-md-flex align-items-center">
-            <a href="../Admin/listeclubs.php" class="nav-link">Clubs</a>
+            <a href="../clubs/listeclubs.php" class="nav-link">Clubs</a>
             <a href="../Avis/events.php" class="nav-link">Événements</a>
             <a href="../Avis/avis.php" class="nav-link">Avis</a>
-            <a href="etudiant.php" class="nav-link btn-profile ms-3"><i class="fa-regular fa-user"></i> Mon Profil</a>
+            <a href="mes_clubs.php" class="nav-link btn-profile ms-3" style="background: linear-gradient(135deg, #38bdf8, #818cf8);"><i class="fa-solid fa-users-gear"></i> Mes Clubs</a>
+            <a href="../profil/profil.php" class="nav-link btn-profile ms-3"><i class="fa-regular fa-user"></i> Mon Profil</a>
         </div>
     </nav>
 

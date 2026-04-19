@@ -36,14 +36,20 @@ CREATE TABLE IF NOT EXISTS club_members (
 
 CREATE TABLE IF NOT EXISTS events (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    club_id INT,
     titre VARCHAR(200),
     description TEXT,
     date_debut DATETIME,
     date_fin DATETIME,
     lieu VARCHAR(200),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS event_clubs (
+    event_id INT,
+    club_id INT,
+    PRIMARY KEY (event_id, club_id),
+    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
     FOREIGN KEY (club_id) REFERENCES clubs(id) ON DELETE CASCADE
 );
 

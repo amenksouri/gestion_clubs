@@ -24,6 +24,56 @@ ORDER BY cm.date_adhesion DESC
 ";
 $demandes_list = $pdo->query($demandes_sql)->fetchAll();
 
+$events_sql = "
+SELECT e.id, e.titre, e.description, e.date_debut, e.date_fin, e.lieu, GROUP_CONCAT(c.nom SEPARATOR ', ') AS club_nom
+FROM events e
+LEFT JOIN event_clubs ec ON e.id = ec.event_id
+LEFT JOIN clubs c ON ec.club_id = c.id
+GROUP BY e.id, e.titre, e.description, e.date_debut, e.date_fin, e.lieu
+ORDER BY e.date_debut ASC
+";
+$events_list = $pdo->query($events_sql)->fetchAll(PDO::FETCH_ASSOC);
+
+$membres_sql = "
+SELECT cm.id, cm.date_adhesion, u.nom, u.prenom, u.email, c.nom AS club_nom
+FROM club_members cm
+JOIN users u ON cm.user_id = u.id
+JOIN clubs c ON cm.club_id = c.id
+WHERE cm.statut = 'accepte'
+ORDER BY cm.date_adhesion DESC
+";
+$membres_list = $pdo->query($membres_sql)->fetchAll(PDO::FETCH_ASSOC);
+
+$clubs_sql = "SELECT * FROM clubs ORDER BY created_at DESC";
+$clubs_list = $pdo->query($clubs_sql)->fetchAll(PDO::FETCH_ASSOC);
+
+// Gestion du profil admin
+$admin_id = $_SESSION['user_id'] ?? 0;
+$stmt_admin = $pdo->prepare("SELECT nom, prenom, email FROM users WHERE id = ?");
+$stmt_admin->execute([$admin_id]);
+$admin_info = $stmt_admin->fetch() ?: ['nom' => '', 'prenom' => '', 'email' => ''];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_admin_profile') {
+    $nom = $_POST['nom'];
+    $prenom = $_POST['prenom'];
+    $email = $_POST['email'];
+    $password = $_POST['password'];
+    
+    if (!empty($password)) {
+        $hashed = password_hash($password, PASSWORD_DEFAULT);
+        $update = $pdo->prepare("UPDATE users SET nom = ?, prenom = ?, email = ?, mot_de_passe = ? WHERE id = ?");
+        $update->execute([$nom, $prenom, $email, $hashed, $admin_id]);
+    } else {
+        $update = $pdo->prepare("UPDATE users SET nom = ?, prenom = ?, email = ? WHERE id = ?");
+        $update->execute([$nom, $prenom, $email, $admin_id]);
+    }
+    
+    $_SESSION['user_name'] = $prenom;
+    header("Location: Acceuil_Admin.php?profile_updated=1#mon-profil");
+    exit();
+}
+
+$show_profile = isset($_GET['profile_updated']) ? 'mon-profil' : 'dashboard';
 ?>
 
 <!DOCTYPE html>
@@ -587,14 +637,15 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
         <div class="brand">
             <i class="fa-solid fa-shapes"></i> AdminClub
         </div>
-        <a href="#dashboard" class="nav-link active" onclick="showSection('dashboard', this)"><i class="fa-solid fa-house-chimney"></i> Tableau de bord</a>
-        <a href="#info-club" class="nav-link" onclick="showSection('info-club', this)"><i class="fa-solid fa-star"></i> Infos du Club</a>
-        <a href="#demandes" class="nav-link" onclick="showSection('demandes', this)"><i class="fa-solid fa-user-plus"></i> Demandes</a>
-        <a href="#membres" class="nav-link" onclick="showSection('membres', this)"><i class="fa-solid fa-user-group"></i> Membres</a>
-        <a href="#evenements" class="nav-link" onclick="showSection('evenements', this)"><i class="fa-solid fa-calendar-day"></i> Événements</a>
-        <a href="#participants" class="nav-link" onclick="showSection('participants', this)"><i class="fa-solid fa-list-check"></i> Participants</a>
+        <a href="#dashboard" id="nav-dashboard" class="nav-link <?= $show_profile === 'dashboard' ? 'active' : '' ?>" onclick="showSection('dashboard', this)"><i class="fa-solid fa-house-chimney"></i> Tableau de bord</a>
+        <a href="#mon-profil" id="nav-mon-profil" class="nav-link <?= $show_profile === 'mon-profil' ? 'active' : '' ?>" onclick="showSection('mon-profil', this)"><i class="fa-solid fa-user-shield"></i> Mon Profil</a>
+        <a href="#info-club" id="nav-info-club" class="nav-link" onclick="showSection('info-club', this)"><i class="fa-solid fa-star"></i> Infos du Club</a>
+        <a href="#demandes" id="nav-demandes" class="nav-link" onclick="showSection('demandes', this)"><i class="fa-solid fa-user-plus"></i> Demandes</a>
+        <a href="#membres" id="nav-membres" class="nav-link" onclick="showSection('membres', this)"><i class="fa-solid fa-user-group"></i> Membres</a>
+        <a href="#evenements" id="nav-evenements" class="nav-link" onclick="showSection('evenements', this)"><i class="fa-solid fa-calendar-day"></i> Événements</a>
+        <!-- <a href="#participants" class="nav-link" onclick="showSection('participants', this)"><i class="fa-solid fa-list-check"></i> Participants</a> -->
         <div style="position: absolute; bottom: 30px; width: 100%;">
-            <a href="../index.php" class="nav-link btn-logout d-flex justify-content-center align-items-center gap-2" style="background: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%); color: white !important; border-radius: 16px; padding: 14px; margin: 0 20px; box-shadow: 0 5px 15px rgba(255, 117, 140, 0.3); font-weight: 600; text-decoration: none; transition: all 0.3s ease;">
+            <a href="../Auth/logout.php" class="nav-link btn-logout d-flex justify-content-center align-items-center gap-2" style="background: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%); color: white !important; border-radius: 16px; padding: 14px; margin: 0 20px; box-shadow: 0 5px 15px rgba(255, 117, 140, 0.3); font-weight: 600; text-decoration: none; transition: all 0.3s ease;">
                 <i class="fa-solid fa-arrow-right-from-bracket"></i> Déconnexion
             </a>
             <style>
@@ -615,15 +666,15 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
             <h5 class="mb-0 fw-bold" style="color: #6366F1;">Espace de Gestion</h5>
             <div class="user-profile d-flex align-items-center gap-3">
                 <div class="text-end">
-                    <div class="fw-bold fs-6">Admin Club</div>
+                    <div class="fw-bold fs-6"><?= htmlspecialchars($admin_info['prenom'] . ' ' . $admin_info['nom']) ?></div>
                     <div class="text-muted" style="font-size: 0.8rem;">Administrateur</div>
                 </div>
-                <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?q=80&w=150&auto=format&fit=crop" alt="Profile" class="rounded-circle shadow-sm" width="45" height="45" style="object-fit: cover;">
+                <img src="https://ui-avatars.com/api/?name=<?= urlencode($admin_info['prenom'] . ' ' . $admin_info['nom']) ?>&background=random" alt="Profile" class="rounded-circle shadow-sm" width="45" height="45" style="object-fit: cover;">
             </div>
         </div>
 
         <!-- Section: Tableau de bord -->
-        <div id="dashboard" class="section-panel active">
+        <div id="dashboard" class="section-panel <?= $show_profile === 'dashboard' ? 'active' : '' ?>">
             
             <div class="welcome-banner">
                 <div class="welcome-banner-content">
@@ -671,130 +722,109 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
                 </div>
             </div>
 
-            <!-- Calendrier de défis Professionnel et Créatif -->
-            <div class="row align-items-stretch mt-5">
-                <div class="col-md-5 mb-4 mb-md-0">
-                    <div class="card h-100 p-4 border-0 shadow-sm floating-element" style="background: linear-gradient(135deg, var(--primary-accent), var(--secondary-accent)); color: white; border-radius: 25px; position: relative; overflow: hidden;">
-                        
-                        <!-- Design elements background -->
-                        <i class="fa-solid fa-shapes position-absolute" style="font-size: 15rem; opacity: 0.1; right: -30px; bottom: -30px; transform: rotate(-15deg);"></i>
-                        
-                        <div class="d-flex justify-content-between align-items-center position-relative z-index-2">
-                            <span class="badge bg-white text-dark rounded-pill px-4 py-2 shadow-sm fw-bold">Défis d'Aujourd'hui</span>
-                            <i class="fa-solid fa-bolt text-warning fs-3 drop-shadow"></i>
-                        </div>
-                        
-                        <div class="mt-4 text-center position-relative z-index-2">
-                            <h2 class="display-3 fw-bold mb-0" style="text-shadow: 0 5px 15px rgba(0,0,0,0.2);">14</h2>
-                            <p class="fs-4 mb-0 fw-medium" style="opacity: 0.9;">Mercredi</p>
-                        </div>
-                        
-                        <div class="mt-auto pt-5 text-center position-relative z-index-2">
-                            <h5 class="fw-bold mb-3">🎯 Valider 10 nouvelles inscriptions</h5>
-                            <div class="progress mb-2" style="height: 12px; background: rgba(255,255,255,0.2); border-radius: 20px; box-shadow: inset 0 2px 5px rgba(0,0,0,0.1);">
-                                 <div class="progress-bar bg-white progress-bar-striped progress-bar-animated" style="width: 70%; border-radius: 20px;"></div>
-                            </div>
-                            <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-                                <small class="fw-bold opacity-75">Progression</small>
-                                <span class="badge bg-white text-primary rounded-pill fw-bold">7 / 10 Complété</span>
-                            </div>
-                            <button class="btn btn-light text-primary w-100 fw-bold rounded-pill mt-4 shadow" onclick="alert('Bravo ! Continuez comme ça.')">Soumettre Progression</button>
-                        </div>
-                    </div>
+            
+        </div>
+
+        <!-- Section: Mon Profil -->
+        <div id="mon-profil" class="section-panel <?= $show_profile === 'mon-profil' ? 'active' : '' ?>">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h3 class="fw-bold mb-0">Mon Profil</h3>
+            </div>
+            
+            <?php if(isset($_GET['profile_updated'])): ?>
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    ✅ Profil mis à jour avec succès.
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
-                
-                <div class="col-md-7">
-                    <div class="timeline-creative-wrapper">
-                        <div class="d-flex justify-content-between align-items-center mb-4">
-                            <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-list-check text-primary me-2"></i> Planning de la Semaine</h5>
-                            <span class="badge bg-light text-muted border px-3 py-2 rounded-pill shadow-sm">Semaine 15</span>
-                        </div>
-                        
-                        <div class="timeline-creative custom-scrollbar overflow-auto" style="max-height: 380px; padding-right: 15px;">
-                            <div class="timeline-item past">
-                               <div class="t-icon bg-success text-white"><i class="fa-solid fa-check"></i></div>
-                               <div class="t-content">
-                                   <div class="d-flex justify-content-between align-items-center mb-1">
-                                       <h6 class="fw-bold mb-0 text-dark">Lundi 12</h6>
-                                       <span class="badge bg-light text-success border border-success"><i class="fa-solid fa-circle-check me-1"></i> Validé</span>
-                                   </div>
-                                   <p class="text-muted small mb-0">Lancer la campagne de recrutement annuelle.</p>
-                               </div>
-                            </div>
+            <?php endif; ?>
 
-                            <div class="timeline-item past">
-                               <div class="t-icon bg-success text-white"><i class="fa-solid fa-check"></i></div>
-                               <div class="t-content">
-                                   <div class="d-flex justify-content-between align-items-center mb-1">
-                                       <h6 class="fw-bold mb-0 text-dark">Mardi 13</h6>
-                                       <span class="badge bg-light text-success border border-success"><i class="fa-solid fa-circle-check me-1"></i> Validé</span>
-                                   </div>
-                                   <p class="text-muted small mb-0">Préparer et diffuser le planning des ateliers.</p>
-                               </div>
-                            </div>
-
-                            <div class="timeline-item current">
-                               <div class="t-icon pulse-primary text-white" style="background: var(--primary-accent);"><i class="fa-solid fa-fire"></i></div>
-                               <div class="t-content">
-                                   <div class="d-flex justify-content-between align-items-center mb-1">
-                                       <h6 class="fw-bold text-primary mb-0">Mercredi 14 <span class="badge bg-primary ms-2" style="font-size: 0.6rem;">Aujourd'hui</span></h6>
-                                       <span class="badge bg-light text-primary border border-primary"><i class="fa-solid fa-spinner fa-spin-pulse me-1"></i> En cours</span>
-                                   </div>
-                                   <p class="text-dark fw-medium small mb-0 mt-2">Valider 10 nouvelles inscriptions au club.</p>
-                               </div>
-                            </div>
-
-                            <div class="timeline-item future opacity-75">
-                               <div class="t-icon bg-light text-muted"><i class="fa-solid fa-lock"></i></div>
-                               <div class="t-content" style="background: transparent;">
-                                   <h6 class="fw-bold text-muted mb-1">Jeudi 15</h6>
-                                   <p class="text-muted small mb-0 fst-italic">Publication de l'événement communautaire.</p>
-                               </div>
-                            </div>
-                            
-                            <div class="timeline-item future opacity-75">
-                               <div class="t-icon bg-light text-muted"><i class="fa-solid fa-lock"></i></div>
-                               <div class="t-content" style="background: transparent;">
-                                   <h6 class="fw-bold text-muted mb-1">Vendredi 16</h6>
-                                   <p class="text-muted small mb-0 fst-italic">Analyse des retours membres.</p>
-                               </div>
-                            </div>
-                        </div>
+            <div class="card p-4 shadow-sm border-0" style="background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); max-width: 600px;">
+                <form method="POST" action="Acceuil_Admin.php">
+                    <input type="hidden" name="action" value="update_admin_profile">
+                    
+                    <div class="text-center mb-4">
+                        <img src="https://ui-avatars.com/api/?name=<?= urlencode($admin_info['prenom'] . ' ' . $admin_info['nom']) ?>&background=random&size=100" class="rounded-circle shadow-sm mb-3" style="border: 4px solid white;">
                     </div>
-                </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary">Prénom</label>
+                        <input type="text" name="prenom" class="form-control" value="<?= htmlspecialchars($admin_info['prenom']) ?>" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary">Nom</label>
+                        <input type="text" name="nom" class="form-control" value="<?= htmlspecialchars($admin_info['nom']) ?>" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary">Email</label>
+                        <input type="email" name="email" class="form-control" value="<?= htmlspecialchars($admin_info['email']) ?>" required>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-secondary">Nouveau mot de passe <small class="text-muted fw-normal">(Optionnel)</small></label>
+                        <input type="password" name="password" class="form-control" placeholder="Laissez vide pour ne pas modifier">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-custom w-100">Enregistrer les modifications</button>
+                </form>
             </div>
         </div>
 
         <!-- Section: Infos du Club -->
         <div id="info-club" class="section-panel">
-            <h3 class="mb-4 fw-bold">Paramètres du Club</h3>
-            <div class="row">
-                <div class="col-md-4">
-                    <div class="card p-4 text-center">
-                        <img src="https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=500&auto=format&fit=crop" class="img-fluid rounded-circle mb-3 mx-auto shadow-sm" alt="Club Logo" style="width: 150px; height: 150px; object-fit: cover;">
-                        <h5 class="fw-bold">Club Informatique</h5>
-                        <p class="text-muted small">Créé le 12 Jan 2024</p>
-                        <button class="btn btn-outline-custom btn-sm w-100">Changer l'image</button>
-                    </div>
-                </div>
-                <div class="col-md-8">
-                    <div class="card">
-                        <div class="card-body p-4">
-                            <form action="#" method="POST">
-                                <div class="mb-3">
-                                    <label class="form-label fw-medium">Nom du Club</label>
-                                    <input type="text" class="form-control" name="nom_club" value="Club Informatique">
-                                </div>
-                                <div class="mb-4">
-                                    <label class="form-label fw-medium">Description</label>
-                                    <textarea class="form-control" rows="5">Le club d'informatique a pour but de rassembler les passionnés de code, de sécurité et d'innovation pour des ateliers incroyables.</textarea>
-                                </div>
-                                <div class="text-end">
-                                    <button type="submit" class="btn btn-custom"><i class="fa-solid fa-wand-magic-sparkles me-2"></i> Mettre à jour</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h3 class="fw-bold mb-0">Gestion des Clubs</h3>
+                <a href="ajouterCLB.php" class="btn btn-custom shadow"><i class="fa-solid fa-plus me-2"></i> Ajouter un Club</a>
+            </div>
+            <div class="card p-3 shadow-sm border-0" style="background: rgba(255,255,255,0.7); backdrop-filter: blur(20px);">
+                <div class="card-body">
+                    <table class="table table-borderless align-middle">
+                        <thead style="border-bottom: 2px solid rgba(108, 99, 255, 0.2);">
+                            <tr>
+                                <th>Logo & Nom</th>
+                                <th>Description</th>
+                                <th>Date Création</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($clubs_list as $club): ?>
+                                <?php
+                                // Obtenir les membres pour ce club spécifique
+                                $stmt_m = $pdo->prepare("SELECT u.nom, u.prenom, u.email FROM club_members cm JOIN users u ON cm.user_id = u.id WHERE cm.club_id = ? AND cm.statut = 'accepte'");
+                                $stmt_m->execute([$club['id']]);
+                                $club_membres = $stmt_m->fetchAll(PDO::FETCH_ASSOC);
+                                ?>
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar-container">
+                                                <?php if (!empty($club['logo'])): ?>
+                                                    <img src="<?= htmlspecialchars($club['logo']) ?>" class="table-avatar" style="border-radius: 10px;">
+                                                <?php else: ?>
+                                                    <img src="https://ui-avatars.com/api/?name=<?= urlencode($club['nom']) ?>&background=random" class="table-avatar" style="border-radius: 10px;">
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="ms-3">
+                                                <span class="fw-bold d-block text-dark"><?= htmlspecialchars($club['nom']) ?></span>
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2 py-1"><i class="fa-solid fa-users me-1"></i> <?= count($club_membres) ?> membres</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="text-muted small"><?= htmlspecialchars(substr($club['description'] ?? '', 0, 50)) ?>...</span></td>
+                                    <td><span class="text-muted fw-bold"><?= date('d M Y', strtotime($club['created_at'])) ?></span></td>
+                                    <td class="text-end">
+                                        <div class="d-flex justify-content-end gap-2">
+                                            <button class="btn btn-sm btn-info text-white rounded-pill shadow-sm" data-bs-toggle="modal" data-bs-target="#modalClub<?= $club['id'] ?>" title="Voir Membres"><i class="fa-solid fa-users"></i></button>
+                                            <a href="modifierCLB.php?id=<?= $club['id'] ?>" class="btn btn-sm btn-light text-primary rounded-pill shadow-sm" title="Modifier"><i class="fa-solid fa-pen"></i></a>
+                                            <a href="supprimerCLb.php?id=<?= $club['id'] ?>" class="btn btn-sm btn-light text-danger rounded-pill shadow-sm" title="Supprimer" onclick="return confirm('Supprimer ce club ?');"><i class="fa-solid fa-trash"></i></a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -854,64 +884,54 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
 
         <!-- Section: Membres du Club -->
         <div id="membres" class="section-panel">
-            <h3 class="mb-4 fw-bold">L'équipe du Club</h3>
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h3 class="fw-bold mb-0">L'équipe des Clubs</h3>
+                <div class="search-box" style="width: 300px;">
+                    <input type="text" id="searchMembres" class="form-control rounded-pill px-4" placeholder="Rechercher (Nom ou Club)...">
+                </div>
+            </div>
             <div class="card p-3 shadow-sm border-0" style="background: rgba(255,255,255,0.7); backdrop-filter: blur(20px);">
                 <div class="card-body">
-                    <table class="table table-borderless align-middle">
+                    <table class="table table-borderless align-middle" id="membresTable">
                         <thead style="border-bottom: 2px solid rgba(108, 99, 255, 0.2);">
                             <tr>
                                 <th>Membre</th>
                                 <th>Email</th>
-                                <th>Rôle</th>
+                                <th>Club</th>
                                 <th>Date d'adhésion</th>
                                 <th class="text-end">Action</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center">
-                                        <div class="avatar-container creative-tooltip" data-tooltip="Actif aujourd'hui">
-                                            <img src="https://i.pravatar.cc/150?img=33" class="table-avatar">
-                                            <span class="status-dot dot-online"></span>
+                            <?php if (count($membres_list) > 0): ?>
+                                <?php foreach($membres_list as $membre): ?>
+                                <tr class="membre-row">
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar-container creative-tooltip" data-tooltip="Membre Actif">
+                                                <img src="https://ui-avatars.com/api/?name=<?= urlencode($membre['prenom'] . ' ' . $membre['nom']) ?>&background=random" class="table-avatar">
+                                                <span class="status-dot dot-online"></span>
+                                            </div>
+                                            <div>
+                                                <span class="fw-bold d-block text-dark searchable-nom"><?= htmlspecialchars($membre['prenom'] . ' ' . $membre['nom']) ?></span>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <span class="fw-bold d-block text-dark">Karim Zaoui</span>
-                                            <span class="badge bg-purple text-white" style="background:#8b5cf6; font-size:0.6rem;">Vice-Président</span>
+                                    </td>
+                                    <td><a href="mailto:<?= htmlspecialchars($membre['email']) ?>" class="text-primary text-decoration-none fw-medium"><i class="fa-regular fa-envelope me-1"></i> <?= htmlspecialchars($membre['email']) ?></a></td>
+                                    <td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2 searchable-club"><i class="fa-solid fa-shapes me-1"></i> <?= htmlspecialchars($membre['club_nom']) ?></span></td>
+                                    <td><span class="text-muted fw-bold"><?= date('d M Y', strtotime($membre['date_adhesion'])) ?></span></td>
+                                    <td class="text-end">
+                                        <div class="action-pill">
+                                            <button class="btn-action-icon danger creative-tooltip" data-tooltip="Retirer du club" onclick="if(confirm('Retirer ce membre ?')) window.location.href='traiter_demande.php?id=<?= $membre['id'] ?>&action=refuse'"><i class="fa-solid fa-trash"></i></button>
                                         </div>
-                                    </div>
-                                </td>
-                                <td><a href="mailto:karim@univ.dz" class="text-primary text-decoration-none fw-medium"><i class="fa-regular fa-envelope me-1"></i> karim@univ.dz</a></td>
-                                <td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2"><i class="fa-solid fa-star me-1"></i> Membre Actif</span></td>
-                                <td><span class="text-muted fw-bold">15 Sept 2025</span></td>
-                                <td class="text-end">
-                                    <div class="action-pill">
-                                        <button class="btn-action-icon danger creative-tooltip" data-tooltip="Retirer du club"><i class="fa-solid fa-trash"></i></button>
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center">
-                                        <div class="avatar-container creative-tooltip" data-tooltip="Actif hier">
-                                            <img src="https://i.pravatar.cc/150?img=47" class="table-avatar" style="border-color: #A2D2FF;">
-                                            <span class="status-dot dot-online" style="background-color: #cbd5e1; box-shadow: none;"></span>
-                                        </div>
-                                        <div>
-                                            <span class="fw-bold d-block text-dark">Nadia Merzoug</span>
-                                            <span class="badge bg-info text-dark" style="font-size:0.6rem;">Design Team</span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td><a href="mailto:nadia@univ.dz" class="text-primary text-decoration-none fw-medium"><i class="fa-regular fa-envelope me-1"></i> nadia@univ.dz</a></td>
-                                <td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2"><i class="fa-solid fa-star me-1"></i> Membre Actif</span></td>
-                                <td><span class="text-muted fw-bold">18 Sept 2025</span></td>
-                                <td class="text-end">
-                                    <div class="action-pill">
-                                        <button class="btn-action-icon danger creative-tooltip" data-tooltip="Retirer du club"><i class="fa-solid fa-trash"></i></button>
-                                    </div>
-                                </td>
-                            </tr>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">Aucun membre trouvé.</td>
+                                </tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -922,47 +942,35 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
         <div id="evenements" class="section-panel">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h3 class="mb-0 fw-bold">Calendrier des Événements</h3>
-                <button class="btn btn-custom shadow" data-bs-toggle="modal" data-bs-target="#createEventModal"><i class="fa-solid fa-plus me-2"></i> Nouvel Événement</button>
+                <a href="ajouter_event.php" class="btn btn-custom shadow"><i class="fa-solid fa-plus me-2"></i> Nouvel Événement</a>
             </div>
             
             <div class="row">
-                <!-- Carte Événement 1 -->
-                <div class="col-md-4">
-                    <div class="card h-100 border-0 p-2">
-                        <img src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&q=80" class="card-img-top rounded" alt="Event Image" style="height: 180px; object-fit: cover;">
-                        <div class="card-body mt-2">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="badge bg-purple text-dark" style="background:#C8B6FF;">Hackathon</span>
-                                <small class="text-muted"><i class="fa-solid fa-calendar me-1"></i> 20 Avr 2026</small>
-                            </div>
-                            <h5 class="card-title fw-bold">Hackathon 2026</h5>
-                            <p class="card-text text-muted small">Une compétition de code intense sur 48h dans une ambiance géniale.</p>
-                            <div class="d-flex gap-2 mt-auto pt-3">
-                                <button class="btn btn-light flex-grow-1 fw-bold text-secondary"><i class="fa-solid fa-pen"></i> Éditer</button>
-                                <button class="btn btn-light text-danger"><i class="fa-solid fa-trash"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Carte Événement 2 -->
-                <div class="col-md-4">
-                    <div class="card h-100 border-0 p-2">
-                        <img src="https://images.unsplash.com/photo-1552664730-d307ca884978?w=800&q=80" class="card-img-top rounded" alt="Event Image" style="height: 180px; object-fit: cover;">
-                        <div class="card-body mt-2">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="badge text-dark" style="background:#A2D2FF;">Atelier</span>
-                                <small class="text-muted"><i class="fa-solid fa-calendar me-1"></i> 05 Mai 2026</small>
-                            </div>
-                            <h5 class="card-title fw-bold">Atelier Cybersécurité</h5>
-                            <p class="card-text text-muted small">Plongez dans le monde de la sécurité informatique avec nos experts.</p>
-                            <div class="d-flex gap-2 mt-auto pt-3">
-                                <button class="btn btn-light flex-grow-1 fw-bold text-secondary"><i class="fa-solid fa-pen"></i> Éditer</button>
-                                <button class="btn btn-light text-danger"><i class="fa-solid fa-trash"></i></button>
+                <?php if(count($events_list) > 0): ?>
+                    <?php foreach($events_list as $ev): ?>
+                    <div class="col-md-4 mb-4">
+                        <div class="card h-100 border-0 p-2 shadow-sm" style="border-radius: 20px; background: rgba(255,255,255,0.8);">
+                            <div class="card-body mt-2 d-flex flex-column">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge bg-purple text-dark" style="background:#C8B6FF;"><?= htmlspecialchars($ev['club_nom'] ?? 'Général') ?></span>
+                                    <small class="text-muted"><i class="fa-solid fa-calendar me-1"></i> <?= date('d M Y', strtotime($ev['date_debut'])) ?></small>
+                                </div>
+                                <h5 class="card-title fw-bold mt-2"><?= htmlspecialchars($ev['titre']) ?></h5>
+                                <p class="card-text text-muted small flex-grow-1"><?= htmlspecialchars($ev['description']) ?></p>
+                                <div class="d-flex gap-2 mt-auto pt-3">
+                                    <a href="modifier_event.php?id=<?= $ev['id'] ?>" class="btn btn-light flex-grow-1 fw-bold text-secondary rounded-pill"><i class="fa-solid fa-pen"></i> Éditer</a>
+                                    <a href="supprimer_event.php?id=<?= $ev['id'] ?>" onclick="return confirm('Confirmer la suppression ?');" class="btn btn-light text-danger rounded-circle" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-trash"></i></a>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="col-12 text-center text-muted py-5">
+                        <i class="fa-solid fa-calendar-xmark mb-3" style="font-size: 3rem; color: #ccc;"></i>
+                        <h5>Aucun événement programmé.</h5>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -1034,38 +1042,46 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
 
     </div>
 
-    <!-- Modal pour Créer un Événement -->
-    <div class="modal fade" id="createEventModal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content" style="border-radius: 20px; border: none;">
-                <div class="modal-header border-0 pb-0 mt-3 mx-3">
-                    <h5 class="modal-title fw-bold fs-4">Créer un événement ✨</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body px-4 pt-4">
-                    <form>
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Titre de l'événement</label>
-                            <input type="text" class="form-control" placeholder="Ex: Hackathon Annuel" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Date</label>
-                            <input type="date" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Description</label>
-                            <textarea class="form-control" rows="3" placeholder="Parlez-nous de cet événement..."></textarea>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label fw-medium">Affiche (Image)</label>
-                            <input type="file" class="form-control">
-                        </div>
-                        <button type="button" class="btn btn-custom w-100 py-2 fs-5">Publier l'événement</button>
-                    </form>
+    <!-- Modals (Placed at bottom of body to avoid z-index and backdrop issues) -->
+    <?php foreach ($clubs_list as $club): ?>
+        <?php
+        $stmt_m = $pdo->prepare("SELECT u.nom, u.prenom, u.email FROM club_members cm JOIN users u ON cm.user_id = u.id WHERE cm.club_id = ? AND cm.statut = 'accepte'");
+        $stmt_m->execute([$club['id']]);
+        $club_membres = $stmt_m->fetchAll(PDO::FETCH_ASSOC);
+        ?>
+        <div class="modal fade" id="modalClub<?= $club['id'] ?>" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content" style="border-radius: 20px; border: none;">
+                    <div class="modal-header border-0 pb-0 mt-3 mx-3">
+                        <h5 class="modal-title fw-bold fs-4">Membres - <?= htmlspecialchars($club['nom']) ?></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body px-4 pt-4 pb-4">
+                        <?php if (count($club_membres) > 0): ?>
+                            <ul class="list-group list-group-flush">
+                                <?php foreach($club_membres as $cm): ?>
+                                    <li class="list-group-item d-flex justify-content-between align-items-center border-0 px-0 mb-2">
+                                        <div class="d-flex align-items-center">
+                                            <img src="https://ui-avatars.com/api/?name=<?= urlencode($cm['prenom'] . ' ' . $cm['nom']) ?>&background=random&size=40" class="rounded-circle me-3">
+                                            <div>
+                                                <h6 class="mb-0 fw-bold text-dark"><?= htmlspecialchars($cm['prenom'] . ' ' . $cm['nom']) ?></h6>
+                                                <small class="text-muted"><?= htmlspecialchars($cm['email']) ?></small>
+                                            </div>
+                                        </div>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php else: ?>
+                            <div class="text-center text-muted py-4">
+                                <i class="fa-solid fa-user-slash fs-1 mb-3" style="color:#ddd;"></i>
+                                <p>Aucun membre affecté pour le moment.</p>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    <?php endforeach; ?>
 
     <!-- Bootstrap JS (bundle includes Popper) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -1085,6 +1101,26 @@ $demandes_list = $pdo->query($demandes_sql)->fetchAll();
                 link.classList.remove('active');
             });
             element.classList.add('active');
+        }
+
+        // Search Filter for Membres
+        const searchInput = document.getElementById('searchMembres');
+        if (searchInput) {
+            searchInput.addEventListener('keyup', function() {
+                const term = this.value.toLowerCase();
+                const rows = document.querySelectorAll('.membre-row');
+                
+                rows.forEach(row => {
+                    const nom = row.querySelector('.searchable-nom').textContent.toLowerCase();
+                    const club = row.querySelector('.searchable-club').textContent.toLowerCase();
+                    
+                    if (nom.includes(term) || club.includes(term)) {
+                        row.style.display = '';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+            });
         }
 
     </script>

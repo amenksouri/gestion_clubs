@@ -3,28 +3,21 @@ session_start();
 require '../Config/config.php';
 
 // Authentication check
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
     header("Location: ../Auth/login.php");
     exit();
 }
 
 $sql = "
-SELECT c.*, u.nom AS responsable_nom
-FROM clubs c
-LEFT JOIN users u ON c.responsable_id = u.id
+SELECT e.id, e.titre, e.description, e.date_debut, e.date_fin, e.lieu, e.created_at, e.updated_at, GROUP_CONCAT(c.nom SEPARATOR ', ') AS clubs_associes
+FROM events e
+LEFT JOIN event_clubs ec ON e.id = ec.event_id
+LEFT JOIN clubs c ON ec.club_id = c.id
+GROUP BY e.id, e.titre, e.description, e.date_debut, e.date_fin, e.lieu, e.created_at, e.updated_at
+ORDER BY e.date_debut ASC
 ";
 
-$clubs = $pdo->query($sql)->fetchAll();
-
-// Get the user's club memberships if they are a student
-$user_memberships = [];
-if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'etudiant') {
-    $stmt = $pdo->prepare("SELECT club_id, statut FROM club_members WHERE user_id = ?");
-    $stmt->execute([$_SESSION['user_id']]);
-    while ($row = $stmt->fetch()) {
-        $user_memberships[$row['club_id']] = $row['statut'];
-    }
-}
+$events = $pdo->query($sql)->fetchAll();
 ?>
 
 <!DOCTYPE html>
@@ -32,7 +25,7 @@ if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'etudiant') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestion des Clubs - ClubSphere</title>
+    <title>Gestion des Événements - ClubSphere Admin</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -167,10 +160,8 @@ if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'etudiant') {
 
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="fw-bold">Liste des Clubs</h2>
-        <?php if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'admin'): ?>
-            <a href="ajouterCLB.php" class="btn-add"><i class="fa-solid fa-plus me-2"></i> Ajouter un Club</a>
-        <?php endif; ?>
+        <h2 class="fw-bold">Liste des Événements</h2>
+        <a href="ajouter_event.php" class="btn-add"><i class="fa-solid fa-plus me-2"></i> Ajouter un Événement</a>
     </div>
 
     <div class="card-premium">
@@ -178,50 +169,38 @@ if (isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'etudiant') {
             <table class="table">
                 <thead>
                     <tr>
-                        <th>Nom du Club</th>
-                        <th>Description</th>
-                        <th>Responsable</th>
-                        <th>Date de création</th>
-                        <?php if (isset($_SESSION['user_role'])): ?>
-                            <th>Actions</th>
-                        <?php endif; ?>
+                        <th>Titre</th>
+                        <th>Date et Heure</th>
+                        <th>Lieu</th>
+                        <th>Clubs Associés</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if (count($clubs) > 0): ?>
-                        <?php foreach($clubs as $club): ?>
+                    <?php if (count($events) > 0): ?>
+                        <?php foreach($events as $event): ?>
                         <tr>
-                            <td class="fw-bold text-dark"><?= htmlspecialchars($club['nom']) ?></td>
-                            <td class="text-muted"><?= htmlspecialchars(substr($club['description'], 0, 50)) . (strlen($club['description']) > 50 ? '...' : '') ?></td>
+                            <td class="fw-bold text-dark"><?= htmlspecialchars($event['titre']) ?></td>
                             <td>
                                 <span class="badge bg-light text-primary border border-primary-subtle rounded-pill px-3">
-                                    <i class="fa-solid fa-user-tie me-1"></i> <?= htmlspecialchars($club['responsable_nom'] ?? 'Aucun') ?>
+                                    <i class="fa-solid fa-calendar me-1"></i> <?= date('d/m/Y H:i', strtotime($event['date_debut'])) ?>
                                 </span>
                             </td>
-                            <td class="text-muted small"><?= date('d/m/Y', strtotime($club['created_at'])) ?></td>
-                            <?php if (isset($_SESSION['user_role'])): ?>
+                            <td class="text-muted"><?= htmlspecialchars($event['lieu']) ?></td>
                             <td>
-                                <?php if ($_SESSION['user_role'] === 'admin'): ?>
-                                    <a href="modifierCLB.php?id=<?= $club['id'] ?>" class="action-link edit-link"><i class="fa-solid fa-pen"></i></a>
-                                    <a href="supprimerCLb.php?id=<?= $club['id'] ?>" class="action-link delete-link" onclick="return confirm('Supprimer ce club ?')"><i class="fa-solid fa-trash"></i></a>
-                                <?php elseif ($_SESSION['user_role'] === 'etudiant'): ?>
-                                    <?php 
-                                    $statut = $user_memberships[$club['id']] ?? null;
-                                    if ($statut === 'en_attente'): ?>
-                                        <button class="action-link" style="background: #FEF3C7; color: #D97706; border: none; cursor: default;" disabled><i class="fa-solid fa-clock me-1"></i> En attente</button>
-                                    <?php elseif ($statut === 'accepte'): ?>
-                                        <button class="action-link" style="background: #D1FAE5; color: #059669; border: none; cursor: default;" disabled><i class="fa-solid fa-check me-1"></i> Membre</button>
-                                    <?php else: // null or 'refuse' ?>
-                                        <a href="../Etudiant/rejoindre_club.php?id=<?= $club['id'] ?>" class="action-link" style="background: #E0E7FF; color: #4338CA;"><i class="fa-solid fa-user-plus me-1"></i> Rejoindre</a>
-                                    <?php endif; ?>
-                                <?php endif; ?>
+                                <span class="badge bg-info text-dark rounded-pill px-3">
+                                    <?= htmlspecialchars($event['clubs_associes'] ?? 'Aucun') ?>
+                                </span>
                             </td>
-                            <?php endif; ?>
+                            <td>
+                                <a href="modifier_event.php?id=<?= $event['id'] ?>" class="action-link edit-link"><i class="fa-solid fa-pen"></i></a>
+                                <a href="supprimer_event.php?id=<?= $event['id'] ?>" class="action-link delete-link" onclick="return confirm('Supprimer cet événement ?')"><i class="fa-solid fa-trash"></i></a>
+                            </td>
                         </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="5" class="text-center py-5 text-muted">Aucun club trouvé.</td>
+                            <td colspan="5" class="text-center py-5 text-muted">Aucun événement trouvé.</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>
